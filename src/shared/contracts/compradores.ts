@@ -74,6 +74,8 @@ export interface PedidoDoComprador {
   celula_nome: string | null;
   /** Quando foi reservado (criado_em; sem ele, registrado_em), instante ISO UTC. */
   reservado_em: string;
+  /** Quando foi pago (instante ISO UTC); null se não foi pago. É a data que o ranking usa. */
+  aprovado_em: string | null;
 }
 
 export interface LinhaComprador {
@@ -89,16 +91,60 @@ export interface LinhaComprador {
   pagou: boolean;
 }
 
+/** Pedidos, bilhetes, células e datas de um conjunto de pedidos do comprador. */
+interface Soma {
+  celulas: string[];
+  pedidos: number;
+  bilhetes: number;
+  primeira: string;
+  ultima: string;
+}
+
+function somarPedido(
+  soma: Soma | null,
+  celula: string | null,
+  bilhetes: number,
+  data: string,
+): Soma {
+  if (soma === null)
+    return {
+      celulas: celula === null ? [] : [celula],
+      pedidos: 1,
+      bilhetes,
+      primeira: data,
+      ultima: data,
+    };
+  if (celula !== null && !soma.celulas.includes(celula))
+    soma.celulas.push(celula);
+  soma.pedidos += 1;
+  soma.bilhetes += bilhetes;
+  if (data < soma.primeira) soma.primeira = data;
+  if (data > soma.ultima) soma.ultima = data;
+  return soma;
+}
+
 /**
  * Junta os pedidos por comprador: pelo telefone; sem telefone, pelo nome. O nome da linha é o do pedido mais recente
- * que tem nome. Quantidades e datas contam todos os pedidos (pagos, pendentes e expirados); o total pago, só os pagos.
- * Com `soPagou`, só quem pagou ao menos um pedido. Ordem: pelo nome (pt-BR), depois pelo telefone.
+ * que tem nome. Com `soPagou`, só quem pagou ao menos um pedido. Ordem: pelo nome (pt-BR), depois pelo telefone.
+ *
+ * Quem pagou ao menos um pedido sai SÓ com os pedidos pagos, como o ranking: a quantidade de pedidos e de bilhetes,
+ * as células e as datas (primeira e última compra = quando foi PAGO, `aprovado_em`, o dia que o ranking usa para a
+ * semana). Reserva pendente ou expirada de quem pagou não soma bilhete, não põe célula e não muda a data. Quem só
+ * reservou sai com as reservas (pendentes e expiradas), com a data da reserva. O total pago é sempre só o pago.
  */
 export function agruparCompradores(
   pedidos: readonly PedidoDoComprador[],
   opcoes: { soPagou?: boolean } = {},
 ): LinhaComprador[] {
-  const grupos = new Map<string, LinhaComprador & { nomeEm: string }>();
+  interface Grupo {
+    nome: string;
+    nomeEm: string;
+    telefone: string | null;
+    pagos: Soma | null;
+    reservas: Soma | null;
+    pago_centavos: number;
+  }
+  const grupos = new Map<string, Grupo>();
   for (const pedido of pedidos) {
     const chave =
       pedido.telefone !== null
@@ -107,54 +153,60 @@ export function agruparCompradores(
           ? `n:${chaveDoNome(pedido.nome)}`
           : null;
     if (chave === null) continue;
-    const atual = grupos.get(chave);
-    const pago = pedido.status === "approved";
-    if (!atual) {
-      grupos.set(chave, {
-        nome: pedido.nome ?? "",
-        nomeEm: pedido.nome === null ? "" : pedido.reservado_em,
+    let grupo = grupos.get(chave);
+    if (!grupo) {
+      grupo = {
+        nome: "",
+        nomeEm: "",
         telefone: pedido.telefone,
-        celulas: pedido.celula_nome === null ? [] : [pedido.celula_nome],
-        pedidos: 1,
-        bilhetes: pedido.qtd_bilhetes,
-        pago_centavos: pago ? pedido.total_centavos : 0,
-        primeira: pedido.reservado_em,
-        ultima: pedido.reservado_em,
-        pagou: pago,
-      });
-      continue;
-    }
-    if (pedido.nome !== null && pedido.reservado_em > atual.nomeEm) {
-      atual.nome = pedido.nome;
-      atual.nomeEm = pedido.reservado_em;
+        pagos: null,
+        reservas: null,
+        pago_centavos: 0,
+      };
+      grupos.set(chave, grupo);
     }
     if (
-      pedido.celula_nome !== null &&
-      !atual.celulas.includes(pedido.celula_nome)
-    )
-      atual.celulas.push(pedido.celula_nome);
-    atual.pedidos += 1;
-    atual.bilhetes += pedido.qtd_bilhetes;
-    if (pago) atual.pago_centavos += pedido.total_centavos;
-    if (pedido.reservado_em < atual.primeira)
-      atual.primeira = pedido.reservado_em;
-    if (pedido.reservado_em > atual.ultima) atual.ultima = pedido.reservado_em;
-    atual.pagou ||= pago;
+      pedido.nome !== null &&
+      (grupo.nomeEm === "" || pedido.reservado_em > grupo.nomeEm)
+    ) {
+      grupo.nome = pedido.nome;
+      grupo.nomeEm = pedido.reservado_em;
+    }
+    if (pedido.status === "approved") {
+      grupo.pagos = somarPedido(
+        grupo.pagos,
+        pedido.celula_nome,
+        pedido.qtd_bilhetes,
+        pedido.aprovado_em ?? pedido.reservado_em,
+      );
+      grupo.pago_centavos += pedido.total_centavos;
+    } else {
+      grupo.reservas = somarPedido(
+        grupo.reservas,
+        pedido.celula_nome,
+        pedido.qtd_bilhetes,
+        pedido.reservado_em,
+      );
+    }
   }
   const comparar = new Intl.Collator("pt-BR", { sensitivity: "base" });
   return [...grupos.values()]
-    .filter((linha) => !opcoes.soPagou || linha.pagou)
-    .map((linha): LinhaComprador => ({
-      nome: linha.nome,
-      telefone: linha.telefone,
-      celulas: [...linha.celulas].sort(comparar.compare),
-      pedidos: linha.pedidos,
-      bilhetes: linha.bilhetes,
-      pago_centavos: linha.pago_centavos,
-      primeira: linha.primeira,
-      ultima: linha.ultima,
-      pagou: linha.pagou,
-    }))
+    .filter((grupo) => !opcoes.soPagou || grupo.pagos !== null)
+    .map((grupo): LinhaComprador => {
+      // Toda chave nasce de um pedido: sem pago, há reserva.
+      const soma = (grupo.pagos ?? grupo.reservas) as Soma;
+      return {
+        nome: grupo.nome,
+        telefone: grupo.telefone,
+        celulas: [...soma.celulas].sort(comparar.compare),
+        pedidos: soma.pedidos,
+        bilhetes: soma.bilhetes,
+        pago_centavos: grupo.pago_centavos,
+        primeira: soma.primeira,
+        ultima: soma.ultima,
+        pagou: grupo.pagos !== null,
+      };
+    })
     .sort(
       (a, b) =>
         comparar.compare(a.nome, b.nome) ||

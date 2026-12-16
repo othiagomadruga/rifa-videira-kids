@@ -21,7 +21,8 @@ export const ALVO_AUDITORIA_COMPRADORES = "compradores";
 const LER_CAMPANHA = "SELECT id, fuso_horario FROM campanhas WHERE ativa = 1";
 
 const LER_PEDIDOS = `SELECT p.comprador_nome AS nome, p.comprador_telefone AS telefone, p.status, p.qtd_bilhetes,
-    p.total_centavos, c.nome AS celula_nome, COALESCE(p.criado_em, p.registrado_em) AS reservado_em
+    p.total_centavos, c.nome AS celula_nome, COALESCE(p.criado_em, p.registrado_em) AS reservado_em,
+    p.aprovado_em
   FROM pedidos AS p
   ${juntarAfiliado()}
   ${juntarCelulaEfetiva()}

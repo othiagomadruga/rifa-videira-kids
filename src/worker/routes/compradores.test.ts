@@ -312,7 +312,7 @@ describe("GET /api/admin/pedidos/compradores: a planilha, só admin", () => {
     expect(csv.slice(1).split("\r\n")).toEqual([
       COLUNAS_COMPRADORES.join(";"),
       "João Ficticio;;;1;3;0,00;23/11/2026 11:00;23/11/2026 11:00;Só reservou",
-      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;2;3;40,00;23/11/2026 10:00;24/11/2026 10:00;Pagou",
+      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;2;40,00;23/11/2026 10:05;23/11/2026 10:05;Pagou",
       "",
     ]);
     expect(csv).not.toContain("Desconsiderado");
@@ -335,7 +335,7 @@ describe("GET /api/admin/pedidos/compradores: a planilha, só admin", () => {
       await pedir(`${CAMINHO}?so_pagou=true`, admin),
     );
     expect(csv.slice(1).split("\r\n").slice(1, -1)).toEqual([
-      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;2;3;40,00;23/11/2026 10:00;24/11/2026 10:00;Pagou",
+      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;2;40,00;23/11/2026 10:05;23/11/2026 10:05;Pagou",
     ]);
     expect((await pedir(`${CAMINHO}?so_pagou=sim`, admin)).status).toBe(400);
 

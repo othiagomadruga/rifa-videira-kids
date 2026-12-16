@@ -26,6 +26,7 @@ const pedido = (extra: Partial<PedidoDoComprador>): PedidoDoComprador => ({
   total_centavos: 2000,
   celula_nome: "Célula Alfa",
   reservado_em: "2026-11-23T13:05:00.000Z",
+  aprovado_em: "2026-11-23T13:05:00.000Z",
   ...extra,
 });
 
@@ -150,15 +151,15 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
         pagou: false,
       },
       {
-        // O nome do pedido mais recente.
+        // O nome do pedido mais recente; a reserva pendente não soma (quem pagou sai só com o pago).
         nome: "Maria T.",
         telefone: "+5511987654321",
-        celulas: ["Célula Alfa", "Célula Beta"],
-        pedidos: 2,
-        bilhetes: 5,
+        celulas: ["Célula Alfa"],
+        pedidos: 1,
+        bilhetes: 2,
         pago_centavos: 2000,
-        primeira: "2026-11-23T10:00:00.000Z",
-        ultima: "2026-11-24T10:00:00.000Z",
+        primeira: "2026-11-23T13:05:00.000Z",
+        ultima: "2026-11-23T13:05:00.000Z",
         pagou: true,
       },
     ]);
@@ -168,6 +169,89 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
         { soPagou: true },
       ).map((linha) => linha.telefone),
     ).toEqual(["+5511987654321"]);
+  });
+
+  it("quem pagou: só os pedidos pagos contam, e as datas são as do pagamento (como o ranking)", () => {
+    const linhas = agruparCompradores([
+      // Reservou na semana 1 e não pagou (expirou), noutra célula.
+      pedido({
+        status: "expired",
+        qtd_bilhetes: 10,
+        total_centavos: 25000,
+        celula_nome: "Célula Beta",
+        reservado_em: "2026-11-25T12:00:00.000Z",
+        aprovado_em: null,
+      }),
+      // Reservou na semana 1 e pagou só na semana 2.
+      pedido({
+        qtd_bilhetes: 4,
+        total_centavos: 10000,
+        celula_nome: "Casa Divina",
+        reservado_em: "2026-11-29T12:00:00.000Z",
+        aprovado_em: "2026-12-01T12:00:00.000Z",
+      }),
+      // Pagou de novo na semana 2.
+      pedido({
+        qtd_bilhetes: 2,
+        total_centavos: 5000,
+        celula_nome: "Casa Divina",
+        reservado_em: "2026-12-03T12:00:00.000Z",
+        aprovado_em: "2026-12-03T12:05:00.000Z",
+      }),
+      // Reserva pendente depois, ainda sem pagar.
+      pedido({
+        status: "in_process",
+        qtd_bilhetes: 6,
+        total_centavos: 15000,
+        reservado_em: "2026-12-05T12:00:00.000Z",
+        aprovado_em: null,
+      }),
+    ]);
+    expect(linhas).toEqual([
+      {
+        nome: "Maria Teste",
+        telefone: "+5511987654321",
+        celulas: ["Casa Divina"],
+        pedidos: 2,
+        bilhetes: 6,
+        pago_centavos: 15000,
+        primeira: "2026-12-01T12:00:00.000Z",
+        ultima: "2026-12-03T12:05:00.000Z",
+        pagou: true,
+      },
+    ]);
+  });
+
+  it("quem só reservou continua com as reservas e a data da reserva", () => {
+    expect(
+      agruparCompradores([
+        pedido({
+          status: "in_process",
+          qtd_bilhetes: 3,
+          reservado_em: "2026-11-24T10:00:00.000Z",
+          aprovado_em: null,
+        }),
+        pedido({
+          status: "expired",
+          qtd_bilhetes: 1,
+          celula_nome: "Célula Beta",
+          reservado_em: "2026-11-26T10:00:00.000Z",
+          aprovado_em: null,
+        }),
+      ]),
+    ).toEqual([
+      {
+        nome: "Maria Teste",
+        telefone: "+5511987654321",
+        celulas: ["Célula Alfa", "Célula Beta"],
+        pedidos: 2,
+        bilhetes: 4,
+        pago_centavos: 0,
+        primeira: "2026-11-24T10:00:00.000Z",
+        ultima: "2026-11-26T10:00:00.000Z",
+        pagou: false,
+      },
+    ]);
   });
 
   it("o CSV: BOM, ';', CRLF, telefone legível, R$ com vírgula, data no fuso e proteção contra fórmula", () => {

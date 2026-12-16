@@ -2062,6 +2062,10 @@ dia: uma planilha de compradores para agradecer a compra e para as campanhas fut
   aprovados), Primeira e Última compra (no fuso da campanha), Situação (Pagou / Só reservou). Proteção contra fórmula
   como o relatório (D23). A trilha registra `compradores.exportar` (quem e quando, com o filtro), **sem os dados**.
   O relatório da coordenação (D23) continua sem nome e telefone.
+  **Adendo (RIFA-097, 2026-12-16):** quem pagou ao menos um pedido sai só com os pedidos PAGOS (pedidos, bilhetes,
+  células e datas), e Primeira/Última compra são as datas do pagamento (`aprovado_em`), o dia que o ranking usa. Antes
+  a planilha somava bilhetes de reservas nunca pagas e datava pela reserva, o que tirava vendas da semana certa. Quem
+  só reservou sai como antes, com as reservas e a data da reserva.
 - **Na tela:** em Pedidos, a coluna **Comprador** (nome e telefone, com o link `https://wa.me/<numero>`) e o botão
   **Exportar compradores (Excel)** com "Só quem pagou", ambos só para o admin. Na Conferência do extrato, o cruzamento
   (`extrato/nome-do-pix.ts`) compara o `REM: <nome>` do Pix com o nome do pedido: desempata Pix que seria Ambíguo

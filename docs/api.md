@@ -1059,7 +1059,8 @@ paginação e os filtros de status e de desconsiderado, só na primeira página 
 uma linha por comprador da campanha ativa (juntados pelo telefone; sem telefone, pelo nome; sem os dois, de fora),
 sem os desconsiderados. Colunas: Nome, Telefone (legível, `(11) 98765-4321`), Célula(s), Qtd. de pedidos, Qtd. de
 bilhetes, Total pago (R$, só os aprovados), Primeira compra, Última compra (no fuso da campanha) e Situação (Pagou /
-Só reservou). Consulta: `so_pagou=true` (só quem pagou) ou `false`/ausente (todos); outro valor dá 400.
+Só reservou). Quem pagou sai só com os pedidos pagos (quantidades, células e datas do pagamento, como o ranking;
+RIFA-097); quem só reservou, com as reservas e a data da reserva. Consulta: `so_pagou=true` (só quem pagou) ou `false`/ausente (todos); outro valor dá 400.
 
 - **200** com `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment;
   filename="rifa-videira-kids-compradores-<AAAA-MM-DD>.csv"` e `Cache-Control: no-store`. A trilha registra
