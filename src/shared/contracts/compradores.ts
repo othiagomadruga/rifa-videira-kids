@@ -7,6 +7,7 @@
  * telefone; sem telefone, pelo nome (sem diferenciar maiúsculas, acentos e espaços); sem os dois, o pedido fica de
  * fora (não há quem agradecer).
  */
+import { calcularCalendario, hojeNoFuso } from "./calendario";
 import {
   celulaCsv,
   formatarCentavosCsv,
@@ -29,7 +30,22 @@ export const COLUNAS_COMPRADORES = [
   "Primeira compra",
   "Última compra",
   "Situação",
+  "Semana",
 ] as const;
+
+/** A semana (período) de uma compra fora das datas da campanha. */
+export const SEMANA_FORA_DA_CAMPANHA = {
+  antes: "Antes do início",
+  depois: "Depois do fim",
+} as const;
+
+/** O que a planilha precisa da campanha para dar a semana de cada compra. */
+export interface CalendarioDosCompradores {
+  fuso: string;
+  data_inicio: string;
+  /** Os períodos na ordem (o nome é o que sai na coluna Semana). */
+  periodos: readonly { nome: string; dias: number }[];
+}
 
 /** Situação do comprador: pagou ao menos um pedido, ou só reservou (pendentes ou expirados). */
 export const SITUACAO_COMPRADOR = {
@@ -89,6 +105,8 @@ export interface LinhaComprador {
   primeira: string;
   ultima: string;
   pagou: boolean;
+  /** O período (semana) das compras da linha; "" sem calendário. */
+  semana: string;
 }
 
 /** Pedidos, bilhetes, células e datas de um conjunto de pedidos do comprador. */
@@ -124,8 +142,39 @@ function somarPedido(
 }
 
 /**
+ * A semana de cada data: o nome do período que contém o dia local (no fuso da campanha), como o ranking; fora das
+ * datas, "Antes do início" ou "Depois do fim". Devolve também a ordem (para ordenar as linhas).
+ */
+function semanaDoInstante(
+  calendario: CalendarioDosCompradores | undefined,
+): (instante: string) => { nome: string; ordem: number } {
+  if (calendario === undefined) return () => ({ nome: "", ordem: 0 });
+  const { periodos } = calcularCalendario(
+    calendario.data_inicio,
+    calendario.periodos,
+  );
+  return (instante) => {
+    const dia = hojeNoFuso(calendario.fuso, new Date(instante));
+    if (dia < periodos[0].data_inicio)
+      return { nome: SEMANA_FORA_DA_CAMPANHA.antes, ordem: 0 };
+    const indice = periodos.findIndex((periodo) => dia <= periodo.data_fim);
+    if (indice === -1)
+      return {
+        nome: SEMANA_FORA_DA_CAMPANHA.depois,
+        ordem: periodos.length + 1,
+      };
+    return { nome: calendario.periodos[indice].nome, ordem: indice + 1 };
+  };
+}
+
+/**
  * Junta os pedidos por comprador: pelo telefone; sem telefone, pelo nome. O nome da linha é o do pedido mais recente
- * que tem nome. Com `soPagou`, só quem pagou ao menos um pedido. Ordem: pelo nome (pt-BR), depois pelo telefone.
+ * que tem nome. Com `soPagou`, só as linhas com ao menos um pedido pago. Ordem: pelo nome (pt-BR), pelo telefone e
+ * pela semana.
+ *
+ * Com o `calendario` da campanha (RIFA-098), a linha é do comprador EM CADA SEMANA: as compras de semanas diferentes
+ * saem em linhas separadas, com a coluna Semana (a do pagamento; na reserva não paga, a da reserva), e somar a planilha
+ * por semana dá o ranking daquela semana. As regras abaixo valem dentro de cada linha.
  *
  * Quem pagou ao menos um pedido sai SÓ com os pedidos pagos, como o ranking: a quantidade de pedidos e de bilhetes,
  * as células e as datas (primeira e última compra = quando foi PAGO, `aprovado_em`, o dia que o ranking usa para a
@@ -134,9 +183,12 @@ function somarPedido(
  */
 export function agruparCompradores(
   pedidos: readonly PedidoDoComprador[],
-  opcoes: { soPagou?: boolean } = {},
+  opcoes: { soPagou?: boolean; calendario?: CalendarioDosCompradores } = {},
 ): LinhaComprador[] {
+  const semanaDe = semanaDoInstante(opcoes.calendario);
   interface Grupo {
+    semana: string;
+    ordemSemana: number;
     nome: string;
     nomeEm: string;
     telefone: string | null;
@@ -153,9 +205,16 @@ export function agruparCompradores(
           ? `n:${chaveDoNome(pedido.nome)}`
           : null;
     if (chave === null) continue;
-    let grupo = grupos.get(chave);
+    const pago = pedido.status === "approved";
+    const semana = semanaDe(
+      pago ? (pedido.aprovado_em ?? pedido.reservado_em) : pedido.reservado_em,
+    );
+    const chaveDaLinha = `${chave}|${semana.ordem}`;
+    let grupo = grupos.get(chaveDaLinha);
     if (!grupo) {
       grupo = {
+        semana: semana.nome,
+        ordemSemana: semana.ordem,
         nome: "",
         nomeEm: "",
         telefone: pedido.telefone,
@@ -163,7 +222,7 @@ export function agruparCompradores(
         reservas: null,
         pago_centavos: 0,
       };
-      grupos.set(chave, grupo);
+      grupos.set(chaveDaLinha, grupo);
     }
     if (
       pedido.nome !== null &&
@@ -172,7 +231,7 @@ export function agruparCompradores(
       grupo.nome = pedido.nome;
       grupo.nomeEm = pedido.reservado_em;
     }
-    if (pedido.status === "approved") {
+    if (pago) {
       grupo.pagos = somarPedido(
         grupo.pagos,
         pedido.celula_nome,
@@ -190,9 +249,23 @@ export function agruparCompradores(
     }
   }
   const comparar = new Intl.Collator("pt-BR", { sensitivity: "base" });
-  return [...grupos.values()]
+  // O nome da linha é o mais recente do comprador em todas as semanas (o mesmo nome em todas as linhas dele).
+  const nomes = new Map<string, { nome: string; em: string }>();
+  for (const [chaveDaLinha, grupo] of grupos) {
+    const chave = chaveDaLinha.slice(0, chaveDaLinha.lastIndexOf("|"));
+    const atual = nomes.get(chave);
+    if (grupo.nome !== "" && (!atual || grupo.nomeEm > atual.em))
+      nomes.set(chave, { nome: grupo.nome, em: grupo.nomeEm });
+  }
+  return [...grupos]
+    .map(([chaveDaLinha, grupo]) => ({
+      ...grupo,
+      nome:
+        nomes.get(chaveDaLinha.slice(0, chaveDaLinha.lastIndexOf("|")))?.nome ??
+        grupo.nome,
+    }))
     .filter((grupo) => !opcoes.soPagou || grupo.pagos !== null)
-    .map((grupo): LinhaComprador => {
+    .map((grupo): LinhaComprador & { ordemSemana: number } => {
       // Toda chave nasce de um pedido: sem pago, há reserva.
       const soma = (grupo.pagos ?? grupo.reservas) as Soma;
       return {
@@ -205,13 +278,28 @@ export function agruparCompradores(
         primeira: soma.primeira,
         ultima: soma.ultima,
         pagou: grupo.pagos !== null,
+        semana: grupo.semana,
+        ordemSemana: grupo.ordemSemana,
       };
     })
     .sort(
       (a, b) =>
         comparar.compare(a.nome, b.nome) ||
-        (a.telefone ?? "").localeCompare(b.telefone ?? ""),
-    );
+        (a.telefone ?? "").localeCompare(b.telefone ?? "") ||
+        a.ordemSemana - b.ordemSemana,
+    )
+    .map((linha): LinhaComprador => ({
+      nome: linha.nome,
+      telefone: linha.telefone,
+      celulas: linha.celulas,
+      pedidos: linha.pedidos,
+      bilhetes: linha.bilhetes,
+      pago_centavos: linha.pago_centavos,
+      primeira: linha.primeira,
+      ultima: linha.ultima,
+      pagou: linha.pagou,
+      semana: linha.semana,
+    }));
 }
 
 /** "2026-11-23T13:05:00.000Z" → "23/11/2026 10:05" no fuso da campanha. */
@@ -249,6 +337,7 @@ export function montarCsvCompradores(
       formatarDataHoraCsv(linha.primeira, fuso),
       formatarDataHoraCsv(linha.ultima, fuso),
       linha.pagou ? SITUACAO_COMPRADOR.pagou : SITUACAO_COMPRADOR.so_reservou,
+      linha.semana,
     ]),
   ].map(
     (celulas) =>

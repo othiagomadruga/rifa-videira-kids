@@ -1060,7 +1060,8 @@ uma linha por comprador da campanha ativa (juntados pelo telefone; sem telefone,
 sem os desconsiderados. Colunas: Nome, Telefone (legível, `(11) 98765-4321`), Célula(s), Qtd. de pedidos, Qtd. de
 bilhetes, Total pago (R$, só os aprovados), Primeira compra, Última compra (no fuso da campanha) e Situação (Pagou /
 Só reservou). Quem pagou sai só com os pedidos pagos (quantidades, células e datas do pagamento, como o ranking;
-RIFA-097); quem só reservou, com as reservas e a data da reserva. Consulta: `so_pagou=true` (só quem pagou) ou `false`/ausente (todos); outro valor dá 400.
+RIFA-097); quem só reservou, com as reservas e a data da reserva. Uma linha por comprador EM CADA SEMANA, com a coluna
+Semana no fim (o período da campanha; RIFA-098). Consulta: `so_pagou=true` (só quem pagou) ou `false`/ausente (todos); outro valor dá 400.
 
 - **200** com `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment;
   filename="rifa-videira-kids-compradores-<AAAA-MM-DD>.csv"` e `Cache-Control: no-store`. A trilha registra

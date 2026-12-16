@@ -53,6 +53,14 @@ async function ativarCampanha(): Promise<number> {
     )
     .bind(SLUG)
     .first<{ id: number }>();
+  // Duas semanas: a 1ª só com o dia 23/11, a 2ª de 24/11 em diante (a coluna Semana, RIFA-098).
+  await db
+    .prepare(
+      `INSERT INTO campanha_periodos (campanha_id, ordem, nome, dias, percentual_bp) VALUES
+         (?1, 1, 'Semana 1', 1, 5000), (?1, 2, 'Semana 2', 7, 5000)`,
+    )
+    .bind(campanha!.id)
+    .run();
   return campanha!.id;
 }
 
@@ -311,8 +319,10 @@ describe("GET /api/admin/pedidos/compradores: a planilha, só admin", () => {
     expect(csv.startsWith(BOM_UTF8)).toBe(true);
     expect(csv.slice(1).split("\r\n")).toEqual([
       COLUNAS_COMPRADORES.join(";"),
-      "João Ficticio;;;1;3;0,00;23/11/2026 11:00;23/11/2026 11:00;Só reservou",
-      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;2;40,00;23/11/2026 10:05;23/11/2026 10:05;Pagou",
+      "João Ficticio;;;1;3;0,00;23/11/2026 11:00;23/11/2026 11:00;Só reservou;Semana 1",
+      // Uma linha por semana: pagou na 1ª, só reservou na 2ª (o nome é o mais recente nas duas).
+      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;2;40,00;23/11/2026 10:05;23/11/2026 10:05;Pagou;Semana 1",
+      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;1;0,00;24/11/2026 10:00;24/11/2026 10:00;Só reservou;Semana 2",
       "",
     ]);
     expect(csv).not.toContain("Desconsiderado");
@@ -335,7 +345,7 @@ describe("GET /api/admin/pedidos/compradores: a planilha, só admin", () => {
       await pedir(`${CAMINHO}?so_pagou=true`, admin),
     );
     expect(csv.slice(1).split("\r\n").slice(1, -1)).toEqual([
-      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;2;40,00;23/11/2026 10:05;23/11/2026 10:05;Pagou",
+      "Maria F.;(11) 98765-4321;Célula Ficticia dos Compradores;1;2;40,00;23/11/2026 10:05;23/11/2026 10:05;Pagou;Semana 1",
     ]);
     expect((await pedir(`${CAMINHO}?so_pagou=sim`, admin)).status).toBe(400);
 

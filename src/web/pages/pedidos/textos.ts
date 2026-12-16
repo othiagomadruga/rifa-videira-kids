@@ -354,7 +354,7 @@ export const AJUDA = {
 export const DICAS = {
   // RIFA-076 (D36): só admin.
   exportarCompradores:
-    "Baixa uma planilha (abre no Excel) com cada comprador: nome, telefone, célula, pedidos, bilhetes, total pago e se pagou ou só reservou. O download fica registrado na Trilha.",
+    "Baixa uma planilha (abre no Excel) com cada comprador em cada semana: nome, telefone, célula, pedidos, bilhetes, total pago, se pagou ou só reservou e a semana. Quem comprou em duas semanas aparece em duas linhas, e somar uma semana dá o ranking dela. O download fica registrado na Trilha.",
   soQuemPagou:
     "Marcado: a planilha traz só quem pagou ao menos um pedido. Desmarcado: traz também quem só reservou.",
   whatsapp: "Abre uma conversa no WhatsApp com quem fez o pedido.",

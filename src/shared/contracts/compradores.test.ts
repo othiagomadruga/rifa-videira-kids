@@ -149,6 +149,7 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
         primeira: "2026-11-23T13:05:00.000Z",
         ultima: "2026-11-23T13:05:00.000Z",
         pagou: false,
+        semana: "",
       },
       {
         // O nome do pedido mais recente; a reserva pendente não soma (quem pagou sai só com o pago).
@@ -161,6 +162,7 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
         primeira: "2026-11-23T13:05:00.000Z",
         ultima: "2026-11-23T13:05:00.000Z",
         pagou: true,
+        semana: "",
       },
     ]);
     expect(
@@ -218,6 +220,7 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
         primeira: "2026-12-01T12:00:00.000Z",
         ultima: "2026-12-03T12:05:00.000Z",
         pagou: true,
+        semana: "",
       },
     ]);
   });
@@ -250,8 +253,80 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
         primeira: "2026-11-24T10:00:00.000Z",
         ultima: "2026-11-26T10:00:00.000Z",
         pagou: false,
+        semana: "",
       },
     ]);
+  });
+
+  it("com o calendário: uma linha por comprador em cada semana, pela data do pagamento (o caso da Casa Divina)", () => {
+    // Semanas de 7 dias a partir de 23/11, no fuso de Belém (UTC−3).
+    const calendario = {
+      fuso: "America/Belem",
+      data_inicio: "2026-11-23",
+      periodos: [
+        { nome: "Período 1", dias: 7 },
+        { nome: "Período 2", dias: 7 },
+        { nome: "Período 3", dias: 7 },
+      ],
+    };
+    const julia = { nome: "Julia Teste", telefone: "+5511900000001" };
+    const anderson = { nome: "Anderson Teste", telefone: "+5511900000002" };
+    const compra = (
+      quem: typeof julia,
+      bilhetes: number,
+      aprovado_em: string,
+    ) =>
+      pedido({
+        ...quem,
+        celula_nome: "Casa Divina",
+        qtd_bilhetes: bilhetes,
+        total_centavos: bilhetes * 1800,
+        reservado_em: aprovado_em,
+        aprovado_em,
+      });
+    const linhas = agruparCompradores(
+      [
+        compra(julia, 64, "2026-11-30T13:59:00.000Z"),
+        compra(julia, 56, "2026-12-10T12:26:00.000Z"),
+        compra(anderson, 10, "2026-12-06T16:14:00.000Z"),
+        compra(anderson, 10, "2026-12-11T12:01:00.000Z"),
+        // Domingo 06/12 às 23h30 em Belém (já 07/12 em UTC): ainda é o Período 2.
+        compra(anderson, 1, "2026-12-07T02:30:00.000Z"),
+        // Reserva da semana 3 que expirou: não vira linha de quem pagou nem soma bilhete.
+        pedido({
+          ...julia,
+          status: "expired",
+          qtd_bilhetes: 30,
+          reservado_em: "2026-12-12T12:00:00.000Z",
+          aprovado_em: null,
+        }),
+      ],
+      { soPagou: true, calendario },
+    );
+    expect(
+      linhas.map((linha) => [linha.nome, linha.semana, linha.bilhetes]),
+    ).toEqual([
+      ["Anderson Teste", "Período 2", 11],
+      ["Anderson Teste", "Período 3", 10],
+      ["Julia Teste", "Período 2", 64],
+      ["Julia Teste", "Período 3", 56],
+    ]);
+    // Somar a planilha por semana dá o ranking da semana.
+    const daSemana = (semana: string) =>
+      linhas
+        .filter((linha) => linha.semana === semana)
+        .reduce((soma, linha) => soma + linha.bilhetes, 0);
+    expect([daSemana("Período 2"), daSemana("Período 3")]).toEqual([75, 66]);
+    // Fora das datas.
+    expect(
+      agruparCompradores(
+        [
+          pedido({ aprovado_em: "2026-11-20T12:00:00.000Z" }),
+          pedido({ aprovado_em: "2026-12-20T12:00:00.000Z" }),
+        ],
+        { calendario },
+      ).map((linha) => linha.semana),
+    ).toEqual(["Antes do início", "Depois do fim"]);
   });
 
   it("o CSV: BOM, ';', CRLF, telefone legível, R$ com vírgula, data no fuso e proteção contra fórmula", () => {
@@ -265,8 +340,8 @@ describe("RIFA-076 (D36): planilha de compradores", () => {
     expect(csv.startsWith(BOM_UTF8)).toBe(true);
     expect(csv.slice(1).split("\r\n")).toEqual([
       COLUNAS_COMPRADORES.join(";"),
-      "'=HYPERLINK(1);;Célula Alfa;1;2;0,00;23/11/2026 10:05;23/11/2026 10:05;Só reservou",
-      "Maria Teste;(11) 98765-4321;Célula Alfa;1;2;1234,56;23/11/2026 10:05;23/11/2026 10:05;Pagou",
+      "'=HYPERLINK(1);;Célula Alfa;1;2;0,00;23/11/2026 10:05;23/11/2026 10:05;Só reservou;",
+      "Maria Teste;(11) 98765-4321;Célula Alfa;1;2;1234,56;23/11/2026 10:05;23/11/2026 10:05;Pagou;",
       "",
     ]);
     expect(cabecalhosDosCompradores("2026-11-23")).toEqual({

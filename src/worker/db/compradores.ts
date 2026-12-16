@@ -18,7 +18,13 @@ import { juntarAfiliado, juntarCelulaEfetiva } from "./celula-efetiva";
 /** O alvo do registro na trilha (sem id: há uma planilha só). */
 export const ALVO_AUDITORIA_COMPRADORES = "compradores";
 
-const LER_CAMPANHA = "SELECT id, fuso_horario FROM campanhas WHERE ativa = 1";
+const LER_CAMPANHA =
+  "SELECT id, fuso_horario, data_inicio FROM campanhas WHERE ativa = 1";
+
+/** Os períodos da campanha ativa, na ordem (a coluna Semana, RIFA-098). */
+const LER_PERIODOS = `SELECT nome, dias FROM campanha_periodos
+  WHERE campanha_id = (SELECT id FROM campanhas WHERE ativa = 1)
+  ORDER BY ordem`;
 
 const LER_PEDIDOS = `SELECT p.comprador_nome AS nome, p.comprador_telefone AS telefone, p.status, p.qtd_bilhetes,
     p.total_centavos, c.nome AS celula_nome, COALESCE(p.criado_em, p.registrado_em) AS reservado_em,
@@ -41,8 +47,9 @@ export async function exportarCompradores(
   db: D1Database,
   opcoes: { soPagou: boolean; autoria: Autoria },
 ): Promise<ExportacaoCompradores | null> {
-  const [campanhas, pedidos] = await db.batch([
+  const [campanhas, periodos, pedidos] = await db.batch([
     db.prepare(LER_CAMPANHA),
+    db.prepare(LER_PERIODOS),
     db.prepare(LER_PEDIDOS),
     prepararRegistroAuditoria(
       db,
@@ -59,10 +66,19 @@ export async function exportarCompradores(
     ),
   ]);
   const campanha = campanhas.results[0] as
-    { id: number; fuso_horario: string } | undefined;
+    { id: number; fuso_horario: string; data_inicio: string } | undefined;
   if (campanha === undefined) return null;
+  const listaPeriodos = periodos.results as { nome: string; dias: number }[];
   const linhas = agruparCompradores(pedidos.results as PedidoDoComprador[], {
     soPagou: opcoes.soPagou,
+    calendario:
+      listaPeriodos.length === 0
+        ? undefined
+        : {
+            fuso: campanha.fuso_horario,
+            data_inicio: campanha.data_inicio,
+            periodos: listaPeriodos,
+          },
   });
   return {
     csv: montarCsvCompradores(linhas, campanha.fuso_horario),

@@ -10,7 +10,8 @@ type Resultado =
   | { tipo: "erro"; erro: unknown };
 
 // "Exportar compradores (Excel)" (RIFA-076, D36), SÓ ADMIN, no topo da aba Pedidos: baixa a planilha com uma linha por
-// comprador (nome, telefone, células, pedidos, bilhetes, total pago, primeira e última compra e situação), para
+// comprador em cada semana (nome, telefone, células, pedidos, bilhetes, total pago, primeira e última compra, situação
+// e semana; RIFA-098), para
 // agradecer a compra e para as campanhas da igreja. A trilha registra quem baixou (sem os dados). Um download por vez.
 export function ExportarCompradores() {
   const id = useId();

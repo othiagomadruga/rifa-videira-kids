@@ -2066,6 +2066,11 @@ dia: uma planilha de compradores para agradecer a compra e para as campanhas fut
   células e datas), e Primeira/Última compra são as datas do pagamento (`aprovado_em`), o dia que o ranking usa. Antes
   a planilha somava bilhetes de reservas nunca pagas e datava pela reserva, o que tirava vendas da semana certa. Quem
   só reservou sai como antes, com as reservas e a data da reserva.
+  **Adendo (RIFA-098, 2026-12-16):** a linha passa a ser do comprador EM CADA SEMANA (período da campanha), com a
+  coluna Semana no fim (a semana do pagamento; da reserva, para quem não pagou; fora das datas, "Antes do início" ou
+  "Depois do fim"). Quem comprou em duas semanas sai em duas linhas, e somar a planilha por semana dá o ranking daquela
+  semana. Antes, a planilha de fora marcava a semana pela Primeira compra e jogava as compras seguintes na semana
+  errada (ex.: Casa Divina na semana 3).
 - **Na tela:** em Pedidos, a coluna **Comprador** (nome e telefone, com o link `https://wa.me/<numero>`) e o botão
   **Exportar compradores (Excel)** com "Só quem pagou", ambos só para o admin. Na Conferência do extrato, o cruzamento
   (`extrato/nome-do-pix.ts`) compara o `REM: <nome>` do Pix com o nome do pedido: desempata Pix que seria Ambíguo
